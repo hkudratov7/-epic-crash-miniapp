@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Epic Gift Crash Analyzer</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --bg: #0d1117; --card: #161b22; --border: #30363d;
+            --text: #e6edf3; --text2: #8b949e; --accent: #58a6ff;
+            --green: #3fb950; --red: #f85149; --yellow: #d29922;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: var(--bg); color: var(--text); min-height: 100vh;
+            display: flex; flex-direction: column; overflow-x: hidden;
+        }
+        .header {
+            background: var(--card); border-bottom: 1px solid var(--border);
+            padding: 12px 16px; text-align: center; position: sticky; top: 0; z-index: 10;
+        }
+        .header h1 { font-size: 18px; font-weight: 600; }
+        .header .sub { font-size: 12px; color: var(--text2); margin-top: 2px; }
+        .content { flex: 1; padding: 12px; padding-bottom: 80px; }
+        .card {
+            background: var(--card); border: 1px solid var(--border);
+            border-radius: 12px; padding: 16px; margin-bottom: 12px;
+        }
+        .card h2 { font-size: 14px; color: var(--accent); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .stat-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); }
+        .stat-row:last-child { border: none; }
+        .stat-label { color: var(--text2); font-size: 13px; }
+        .stat-value { font-weight: 600; font-size: 14px; }
+        .prediction-big {
+            text-align: center; padding: 20px; background: linear-gradient(135deg, #1a1f2e, #0d1117);
+            border-radius: 12px; border: 2px solid var(--accent); margin-bottom: 12px;
+        }
+        .prediction-big .value { font-size: 48px; font-weight: 700; color: var(--accent); }
+        .prediction-big .label { font-size: 12px; color: var(--text2); margin-top: 4px; }
+        .confidence {
+            display: inline-block; padding: 4px 12px; border-radius: 20px;
+            font-size: 12px; font-weight: 600; margin-top: 8px;
+        }
+        .confidence.high { background: rgba(63, 185, 80, 0.2); color: var(--green); }
+        .confidence.medium { background: rgba(210, 153, 34, 0.2); color: var(--yellow); }
+        .confidence.low { background: rgba(248, 81, 73, 0.2); color: var(--red); }
+        .dist-bar { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+        .dist-bar .bar-bg { flex: 1; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+        .dist-bar .bar-fill { height: 100%; border-radius: 4px; transition: width 0.3s; }
+        .dist-bar .label { font-size: 11px; color: var(--text2); width: 70px; text-align: right; }
+        .dist-bar .value { font-size: 11px; width: 50px; }
+        .recommendation {
+            text-align: center; padding: 20px; border-radius: 12px; margin-bottom: 12px;
+        }
+        .recommendation.BET_HIGH { background: rgba(248, 81, 73, 0.15); border: 2px solid var(--red); }
+        .recommendation.BET_MEDIUM { background: rgba(210, 153, 34, 0.15); border: 2px solid var(--yellow); }
+        .recommendation.BET_LOW { background: rgba(63, 185, 80, 0.15); border: 2px solid var(--green); }
+        .recommendation.WAIT { background: rgba(139, 148, 158, 0.15); border: 2px solid var(--text2); }
+        .recommendation .action { font-size: 20px; font-weight: 700; }
+        .recommendation .risk { font-size: 13px; margin-top: 4px; }
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+        .btn {
+            background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+            padding: 14px 8px; text-align: center; cursor: pointer; transition: all 0.2s;
+            color: var(--text); font-size: 13px; font-weight: 500;
+        }
+        .btn:active { transform: scale(0.96); background: var(--border); }
+        .btn .icon { font-size: 24px; display: block; margin-bottom: 4px; }
+        .add-section { display: flex; gap: 8px; margin-bottom: 12px; }
+        .add-section input {
+            flex: 1; background: var(--card); border: 1px solid var(--border);
+            border-radius: 10px; padding: 12px; color: var(--text); font-size: 16px;
+        }
+        .add-section button {
+            background: var(--accent); color: #fff; border: none; border-radius: 10px;
+            padding: 12px 20px; font-size: 14px; font-weight: 600; cursor: pointer;
+        }
+        .quick-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+        .quick-btn {
+            background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+            padding: 8px 12px; color: var(--accent); font-size: 12px; cursor: pointer;
+        }
+        .methods-list { margin-top: 8px; }
+        .method-item { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+        .chart-container { height: 150px; position: relative; margin-top: 8px; }
+        .chart-bar {
+            position: absolute; bottom: 0; background: var(--accent); border-radius: 2px 2px 0 0;
+            min-width: 3px; transition: height 0.3s;
+        }
+        .tab-bar {
+            position: fixed; bottom: 0; left: 0; right: 0; background: var(--card);
+            border-top: 1px solid var(--border); display: flex; z-index: 10;
+        }
+        .tab {
+            flex: 1; text-align: center; padding: 10px 4px; cursor: pointer; font-size: 11px;
+            color: var(--text2); transition: color 0.2s;
+        }
+        .tab.active { color: var(--accent); }
+        .tab .icon { font-size: 20px; display: block; margin-bottom: 2px; }
+        .page { display: none; }
+        .page.active { display: block; }
+        .hidden { display: none !important; }
+        .streak-indicator {
+            display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-left: 4px;
+        }
+        .streak-indicator.low { background: var(--red); }
+        .streak-indicator.high { background: var(--green); }
+        .loading { text-align: center; padding: 40px; color: var(--text2); }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Epic Gift Crash</h1>
+        <div class="sub">@epic_gift_bot</div>
+    </div>
+
+    <div class="content">
+        <!-- HOME PAGE -->
+        <div id="page-home" class="page active">
+            <div class="prediction-big" id="main-prediction">
+                <div class="value" id="pred-value">---</div>
+                <div class="label">ПРЕДСКАЗАНИЕ</div>
+                <div class="confidence medium" id="pred-confidence">загрузка...</div>
+            </div>
+
+            <div class="recommendation" id="main-recommendation">
+                <div class="action" id="rec-action">ЗАГРУЗКА</div>
+                <div class="risk" id="rec-risk"></div>
+            </div>
+
+            <div class="card">
+                <h2>Быстрые действия</h2>
+                <div class="btn-grid">
+                    <div class="btn" onclick="loadAnalysis()"><span class="icon">📊</span>Анализ</div>
+                    <div class="btn" onclick="loadPredict()"><span class="icon">🔮</span>Предсказать</div>
+                    <div class="btn" onclick="loadRecommend()"><span class="icon">💡</span>Рекомендация</div>
+                    <div class="btn" onclick="loadReport()"><span class="icon">📋</span>Отчёт</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Добавить раунд</h2>
+                <div class="add-section">
+                    <input type="number" id="coef-input" placeholder="Коэффициент" step="0.01" min="1">
+                    <button onclick="addRound()">Добавить</button>
+                </div>
+                <div class="quick-btns">
+                    <div class="quick-btn" onclick="quickAdd(1.1)">1.1x</div>
+                    <div class="quick-btn" onclick="quickAdd(1.5)">1.5x</div>
+                    <div class="quick-btn" onclick="quickAdd(2.0)">2.0x</div>
+                    <div class="quick-btn" onclick="quickAdd(3.0)">3.0x</div>
+                    <div class="quick-btn" onclick="quickAdd(5.0)">5.0x</div>
+                    <div class="quick-btn" onclick="quickAdd(10.0)">10x</div>
+                    <div class="quick-btn" onclick="quickAdd(20.0)">20x</div>
+                    <div class="quick-btn" onclick="quickAdd(50.0)">50x</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ANALYSIS PAGE -->
+        <div id="page-analysis" class="page">
+            <div class="card" id="analysis-content"><div class="loading">Анализирую...</div></div>
+        </div>
+
+        <!-- PREDICT PAGE -->
+        <div id="page-predict" class="page">
+            <div id="predict-content"><div class="loading">Предсказываю...</div></div>
+        </div>
+
+        <!-- RECOMMEND PAGE -->
+        <div id="page-recommend" class="page">
+            <div id="recommend-content"><div class="loading">Рассчитываю...</div></div>
+        </div>
+
+        <!-- REPORT PAGE -->
+        <div id="page-report" class="page">
+            <div class="card" id="report-content"><div class="loading">Формирую отчёт...</div></div>
+        </div>
+    </div>
+
+    <div class="tab-bar">
+        <div class="tab active" onclick="showPage('home')"><span class="icon">🏠</span>Главная</div>
+        <div class="tab" onclick="showPage('analysis')"><span class="icon">📊</span>Анализ</div>
+        <div class="tab" onclick="showPage('predict')"><span class="icon">🔮</span>Предсказание</div>
+        <div class="tab" onclick="showPage('recommend')"><span class="icon">💡</span>Рекомендация</div>
+    </div>
+
+    <script>
+        // Local data store (synced with backend via Telegram WebApp)
+        let appData = {
+            history: [],
+            stats: null,
+            prediction: null,
+            recommendation: null,
+        };
+
+        function showPage(name) {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.getElementById('page-' + name).classList.add('active');
+            document.querySelectorAll('.tab')[['home','analysis','predict','recommend'].indexOf(name)].classList.add('active');
+        }
+
+        function addRound() {
+            const input = document.getElementById('coef-input');
+            const coef = parseFloat(input.value);
+            if (!coef || coef < 1) return;
+            appData.history.push({ coefficient: coef, timestamp: new Date().toISOString() });
+            if (appData.history.length > 1000) appData.history = appData.history.slice(-1000);
+            input.value = '';
+            refreshData();
+            sendToBot({ action: 'add_round', coefficient: coef });
+        }
+
+        function quickAdd(coef) {
+            appData.history.push({ coefficient: coef, timestamp: new Date().toISOString() });
+            if (appData.history.length > 1000) appData.history = appData.history.slice(-1000);
+            refreshData();
+            sendToBot({ action: 'add_round', coefficient: coef });
+        }
+
+        function sendToBot(data) {
+            if (window.Telegram && window.Telegram.WebApp) {
+                try {
+                    window.Telegram.WebApp.sendData(JSON.stringify(data));
+                    window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
+                } catch (e) {
+                    // Mini App открыт не в Telegram — игнорируем
+                }
+            }
+        }
+
+        function getCoefs() { return appData.history.map(r => r.coefficient); }
+
+        function refreshData() {
+            const c = getCoefs();
+            if (c.length === 0) return;
+            updateMainPrediction();
+            updateMainRecommendation();
+        }
+
+        function updateMainPrediction() {
+            const pred = calculatePrediction();
+            document.getElementById('pred-value').textContent = pred.final_prediction.toFixed(2) + 'x';
+            const confEl = document.getElementById('pred-confidence');
+            confEl.textContent = pred.confidence;
+            confEl.className = 'confidence ' + pred.confidence;
+        }
+
+        function updateMainRecommendation() {
+            const rec = calculateRecommendation();
+            const el = document.getElementById('main-recommendation');
+            el.className = 'recommendation ' + rec.action;
+            document.getElementById('rec-action').textContent = rec.action_text;
+            document.getElementById('rec-risk').textContent = 'Риск: ' + rec.risk;
+        }
+
+        function calculatePrediction() {
+            const c = getCoefs();
+            const n = c.length;
+            if (n < 15) return { final_prediction: 0, confidence: 'low', range: { min: 0, max: 0 }, methods: {} };
+
+            const methods = {};
+
+            // Weighted average
+            const recent = c.slice(-10);
+            let wma = 0, wSum = 0;
+            recent.forEach((v, i) => { wma += v * (i + 1); wSum += i + 1; });
+            wma /= wSum;
+            methods.weighted_average = { value: wma, confidence: 'medium' };
+
+            // EMA
+            let ema = c[0]; const alpha = 0.3;
+            c.forEach(v => { ema = alpha * v + (1 - alpha) * ema; });
+            methods.exponential_average = { value: ema, confidence: 'medium' };
+
+            // Trend
+            if (n >= 20) {
+                const first = c.slice(-20, -10).reduce((a, b) => a + b, 0) / 10;
+                const second = c.slice(-10).reduce((a, b) => a + b, 0) / 10;
+                const trend = second - first;
+                methods.trend = { value: Math.max(1, c[n-1] + trend * 0.3), confidence: 'medium' };
+            }
+
+            // Low streak reversal
+            let lowStreak = 0;
+            for (let i = n - 1; i >= 0; i--) {
+                if (c[i] < 1.5) lowStreak++; else break;
+            }
+            if (lowStreak >= 4) {
+                methods.streak_reversal = { value: 3.0, confidence: 'high' };
+            }
+
+            const vals = Object.values(methods).map(m => m.value);
+            const weights = { high: 3, medium: 2, low: 1 };
+            let totalW = 0, weightedSum = 0;
+            Object.values(methods).forEach(m => {
+                const w = weights[m.confidence] || 1;
+                weightedSum += m.value * w;
+                totalW += w;
+            });
+            const final = totalW > 0 ? weightedSum / totalW : 1.0;
+            const confidence = vals.length >= 3 ? 'medium' : 'low';
+
+            return {
+                final_prediction: final,
+                confidence: confidence,
+                range: { min: Math.min(...vals), max: Math.max(...vals) },
+                methods: methods,
+            };
+        }
+
+        function calculateRecommendation() {
+            const pred = calculatePrediction();
+            const v = pred.final_prediction;
+            if (v >= 5.0) return { action: 'BET_HIGH', action_text: 'СТАВИТЬ НА ВЫСОКИЙ', risk: 'средний' };
+            if (v >= 3.0) return { action: 'BET_MEDIUM', action_text: 'СТАВИТЬ НА СРЕДНИЙ', risk: 'низкий' };
+            if (v >= 1.5) return { action: 'BET_LOW', action_text: 'СТАВИТЬ НА НИЗКИЙ', risk: 'низкий' };
+            return { action: 'WAIT', action_text: 'НЕ СТАВИТЬ / ЖДАТЬ', risk: 'высокий' };
+        }
+
+        function loadAnalysis() {
+            showPage('analysis');
+            const c = getCoefs();
+            const n = c.length;
+            if (n === 0) { document.getElementById('analysis-content').innerHTML = '<div class="card">Нет данных</div>'; return; }
+
+            const mean = c.reduce((a, b) => a + b, 0) / n;
+            const sorted = [...c].sort((a, b) => a - b);
+            const median = sorted[Math.floor(n / 2)];
+            const std = Math.sqrt(c.reduce((s, v) => s + (v - mean) ** 2, 0) / n);
+
+            const ranges = [
+                { name: '1.0-1.2', min: 1.0, max: 1.2, color: '#f85149' },
+                { name: '1.2-1.5', min: 1.2, max: 1.5, color: '#d29922' },
+                { name: '1.5-2.0', min: 1.5, max: 2.0, color: '#d29922' },
+                { name: '2.0-3.0', min: 2.0, max: 3.0, color: '#58a6ff' },
+                { name: '3.0-5.0', min: 3.0, max: 5.0, color: '#58a6ff' },
+                { name: '5.0-10', min: 5.0, max: 10.0, color: '#3fb950' },
+                { name: '10-20', min: 10.0, max: 20.0, color: '#3fb950' },
+                { name: '20+', min: 20.0, max: Infinity, color: '#a371f7' },
+            ];
+
+            let distHtml = '';
+            ranges.forEach(r => {
+                const count = c.filter(v => v >= r.min && v < r.max).length;
+                const pct = (count / n * 100).toFixed(1);
+                distHtml += `<div class="dist-bar">
+                    <span class="label">${r.name}x</span>
+                    <div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:${r.color}"></div></div>
+                    <span class="value">${count} (${pct}%)</span>
+                </div>`;
+            });
+
+            document.getElementById('analysis-content').innerHTML = `
+                <div class="card"><h2>Статистика</h2>
+                    <div class="stat-row"><span class="stat-label">Раундов</span><span class="stat-value">${n}</span></div>
+                    <div class="stat-row"><span class="stat-label">Среднее</span><span class="stat-value">${mean.toFixed(2)}x</span></div>
+                    <div class="stat-row"><span class="stat-label">Медиана</span><span class="stat-value">${median.toFixed(2)}x</span></div>
+                    <div class="stat-row"><span class="stat-label">Мин / Макс</span><span class="stat-value">${sorted[0]}x / ${sorted[n-1]}x</span></div>
+                    <div class="stat-row"><span class="stat-label">Стд. отклонение</span><span class="stat-value">${std.toFixed(2)}</span></div>
+                </div>
+                <div class="card"><h2>Распределение</h2>${distHtml}</div>
+                <div class="card"><h2>Последние 10</h2>
+                    <div style="display:flex;gap:4px;flex-wrap:wrap">
+                        ${c.slice(-10).map(v => `<span style="background:${v<1.5?'var(--red)':v<3?'var(--yellow)':'var(--green)'};padding:4px 8px;border-radius:6px;font-size:12px;font-weight:600">${v}x</span>`).join('')}
+                    </div>
+                </div>`;
+        }
+
+        function loadPredict() {
+            showPage('predict');
+            const pred = calculatePrediction();
+            const confClass = pred.confidence;
+            let methodsHtml = '';
+            Object.entries(pred.methods).forEach(([name, m]) => {
+                methodsHtml += `<div class="method-item"><span>${name}</span><span>${m.value.toFixed(2)}x (${m.confidence})</span></div>`;
+            });
+
+            document.getElementById('predict-content').innerHTML = `
+                <div class="prediction-big">
+                    <div class="value">${pred.final_prediction.toFixed(2)}x</div>
+                    <div class="label">ПРЕДСКАЗАНИЕ</div>
+                    <div class="confidence ${confClass}">${pred.confidence}</div>
+                    <div style="margin-top:8px;font-size:13px;color:var(--text2)">Диапазон: ${pred.range.min.toFixed(2)}x — ${pred.range.max.toFixed(2)}x</div>
+                </div>
+                <div class="card"><h2>Методы</h2><div class="methods-list">${methodsHtml}</div></div>`;
+        }
+
+        function loadRecommend() {
+            showPage('recommend');
+            const rec = calculateRecommendation();
+            const pred = calculatePrediction();
+            document.getElementById('recommend-content').innerHTML = `
+                <div class="recommendation ${rec.action}">
+                    <div class="action">${rec.action_text}</div>
+                    <div class="risk">Риск: ${rec.risk}</div>
+                    <div style="margin-top:8px;font-size:13px">Предсказание: ${pred.final_prediction.toFixed(2)}x</div>
+                </div>
+                <div class="card">
+                    <h2>Детали</h2>
+                    <div class="stat-row"><span class="stat-label">Коэффициент</span><span class="stat-value">${pred.final_prediction.toFixed(2)}x</span></div>
+                    <div class="stat-row"><span class="stat-label">Уверенность</span><span class="stat-value">${pred.confidence}</span></div>
+                    <div class="stat-row"><span class="stat-label">Рекомендация</span><span class="stat-value">${rec.action_text}</span></div>
+                </div>
+                <div class="card" style="border-color:var(--red)">
+                    <p style="color:var(--red);font-size:12px;text-align:center">ВНИМАНИЕ: Это анализ, не гарантия выигрыша!</p>
+                </div>`;
+        }
+
+        function loadReport() {
+            showPage('report');
+            const c = getCoefs();
+            const n = c.length;
+            const mean = n > 0 ? (c.reduce((a, b) => a + b, 0) / n).toFixed(2) : 0;
+            const pred = calculatePrediction();
+            const rec = calculateRecommendation();
+            document.getElementById('report-content').innerHTML = `
+                <h2>Полный отчёт</h2>
+                <div class="stat-row"><span class="stat-label">Раундов</span><span class="stat-value">${n}</span></div>
+                <div class="stat-row"><span class="stat-label">Среднее</span><span class="stat-value">${mean}x</span></div>
+                <div class="stat-row"><span class="stat-label">Предсказание</span><span class="stat-value">${pred.final_prediction.toFixed(2)}x</span></div>
+                <div class="stat-row"><span class="stat-label">Рекомендация</span><span class="stat-value">${rec.action_text}</span></div>`;
+        }
+
+        // Telegram WebApp init
+        if (window.Telegram && window.Telegram.WebApp) {
+            window.Telegram.WebApp.ready();
+            window.Telegram.WebApp.expand();
+        }
+
+        // Load test data
+        (function initTestData() {
+            const testCoefs = [
+                1.02,1.15,2.34,1.08,1.45,9.36,1.20,1.09,1.06,1.95,
+                5.00,1.33,1.12,2.87,1.04,1.78,3.45,1.01,1.56,12.50,
+                1.22,1.07,4.23,1.18,1.99,1.03,2.11,1.67,1.14,8.76,
+                1.05,1.31,1.88,1.02,15.23,1.10,2.55,1.08,1.42,6.89,
+                1.01,1.25,1.73,1.06,3.21,1.19,1.04,5.67,1.33,1.09,
+                2.15,1.11,1.89,22.5,1.03,1.67,1.18,3.44,1.02,1.55,
+                7.89,1.12,1.05,2.33,1.41,1.08,4.56,1.22,1.99,11.23,
+                1.04,1.33,1.78,1.01,2.88,1.15,1.09,6.77,1.25,1.03,
+                3.11,1.19,1.06,8.44,1.31,1.02,2.55,1.14,1.88,4.99,
+                1.07,1.22,1.95,1.03,14.2,1.11,2.77,1.08,1.44,5.55,
+            ];
+            testCoefs.forEach(coef => {
+                appData.history.push({ coefficient: coef, timestamp: new Date().toISOString() });
+            });
+            refreshData();
+        })();
+    </script>
+</body>
+</html>
